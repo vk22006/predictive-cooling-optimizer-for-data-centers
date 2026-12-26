@@ -52,7 +52,7 @@ ENVIRONMENT=development uvicorn backend.main:app --reload --host 127.0.0.1 --por
 ### 1. Health Check
 
 #### `GET /api/health`
-Verifies backend service readiness and ensures XGBoost models are loaded in memory.
+Returns HTTP 200 when both models are ready. If a required model or feature list is missing or fails verification at startup, the endpoint returns HTTP 503 with the same schema, `status=degraded` and `models_loaded=false`. Docker treats this as a failed health check.
 
 ##### Response Schema
 ```json

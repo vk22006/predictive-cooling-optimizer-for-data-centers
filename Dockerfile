@@ -31,7 +31,7 @@ EXPOSE 8000
 
 # Health check using the standardized health endpoint
 HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
-  CMD curl -f http://localhost:8000/api/health || exit 1
+  CMD curl -fsS --max-time 4 "http://127.0.0.1:${PORT}/api/health" || exit 1
 
 # Execute backend using uvicorn
 CMD ["sh", "-c", "uvicorn backend.main:app --host 0.0.0.0 --port ${PORT}"]

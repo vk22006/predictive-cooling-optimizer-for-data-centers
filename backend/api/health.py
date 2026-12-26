@@ -1,15 +1,19 @@
 # SPDX-License-Identifier: MIT
 """Health check API endpoints."""
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Response, status
 from backend.schemas.health import HealthResponse
 from core.model_loader import ModelStore
 
 router = APIRouter(prefix="/api", tags=["health"])
 
 
-@router.get("/health", response_model=HealthResponse)
-def get_health() -> HealthResponse:
+@router.get(
+    "/health",
+    response_model=HealthResponse,
+    responses={503: {"model": HealthResponse, "description": "Models unavailable"}},
+)
+def get_health(response: Response) -> HealthResponse:
     """Return backend health, core availability, and model loading status."""
     core_available = True
     models_loaded = False
@@ -23,6 +27,9 @@ def get_health() -> HealthResponse:
             models_status["temperature_model"] = True
     except Exception:
         models_loaded = False
+
+    if not models_loaded:
+        response.status_code = status.HTTP_503_SERVICE_UNAVAILABLE
 
     return HealthResponse(
         status="healthy" if models_loaded else "degraded",
