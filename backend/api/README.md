@@ -9,17 +9,17 @@ The backend is built with FastAPI, strictly typed with Pydantic v2 schemas, and 
 ## Getting Started & Local Development
 
 ### 1. Requirements & Environment
-The backend requires Python 3.10+ and the packages listed in `backend/requirements.txt`:
+The backend requires Python 3.11+ and the packages listed in `backend/requirements.txt`:
 
 ```bash
-pip install -r backend/requirements.txt
+pip install --require-hashes -r backend/requirements.txt
 ```
 
 ### 2. Starting the FastAPI Server
 From the repository root directory, run `uvicorn`:
 
 ```bash
-uvicorn backend.main:app --reload --host 127.0.0.1 --port 8000
+ENVIRONMENT=development uvicorn backend.main:app --reload --host 127.0.0.1 --port 8000
 ```
 
 - **Swagger UI Interactive Documentation:** `http://127.0.0.1:8000/docs`
@@ -27,7 +27,8 @@ uvicorn backend.main:app --reload --host 127.0.0.1 --port 8000
 - **OpenAPI JSON Specification:** `http://127.0.0.1:8000/openapi.json`
 
 ### 3. Environment Variables
-- `CORS_ORIGINS`: Comma-separated list of allowed origin URLs for CORS (default: `"http://localhost:3000,http://localhost:5173,http://127.0.0.1:3000,http://127.0.0.1:5173"`).
+- `ENVIRONMENT` defaults to production. Development enables localhost and 127.0.0.1 on ports 3000 and 5173 by default.
+- `CORS_ORIGINS` overrides those defaults. Use comma-separated explicit HTTPS origins in production. An empty list disables cross-origin access. The API allows GET and POST without cross-origin credentials.
 
 ---
 

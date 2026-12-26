@@ -1,46 +1,50 @@
 # SPDX-License-Identifier: MIT
-"""Unit tests verifying CORS origin normalization in FastAPI app creation."""
+"""Browser access policy for the FastAPI backend."""
 
-import os
 import pytest
 from starlette.testclient import TestClient
 
 from backend.main import create_app
 
 
-def test_cors_origin_normalization_with_trailing_slash(monkeypatch: pytest.MonkeyPatch):
-    """Verify that an origin configured with a trailing slash permits requests without a trailing slash."""
-    monkeypatch.setenv(
-        "CORS_ORIGINS",
-        "https://predictive-cooling-optimizer.vercel.app/, 'http://example.com/'",
-    )
-    app = create_app()
-    client = TestClient(app)
-
-    # Browser preflight sends Origin without trailing slash per RFC 6454
-    headers = {
-        "Origin": "https://predictive-cooling-optimizer.vercel.app",
-        "Access-Control-Request-Method": "GET",
-    }
-    response = client.options("/api/health", headers=headers)
-    assert response.status_code == 200
-    assert response.headers.get("access-control-allow-origin") == "https://predictive-cooling-optimizer.vercel.app"
+def preflight(origin, method="GET", headers="Content-Type"):
+    return TestClient(create_app()).options("/api/health", headers={
+        "Origin": origin,
+        "Access-Control-Request-Method": method,
+        "Access-Control-Request-Headers": headers,
+    })
 
 
-def test_cors_default_allowed_origins(monkeypatch: pytest.MonkeyPatch):
-    """Verify default allowed origins include production Vercel frontend and localhost."""
+def test_production_origins(monkeypatch):
+    monkeypatch.setenv("ENVIRONMENT", "production")
     monkeypatch.delenv("CORS_ORIGINS", raising=False)
-    app = create_app()
-    client = TestClient(app)
+    origin = "https://predictive-cooling-optimizer.vercel.app"
+    assert preflight(origin).status_code == 400
+    monkeypatch.setenv("CORS_ORIGINS", f"{origin}/, 'https://example.com/'")
+    for allowed in (origin, "https://example.com"):
+        for method in ("GET", "POST"):
+            response = preflight(allowed, method)
+            assert response.status_code == 200
+            assert response.headers["access-control-allow-origin"] == allowed
+            assert "access-control-allow-credentials" not in response.headers
+    assert preflight("http://localhost:5173").status_code == 400
+    assert preflight(origin, "DELETE").status_code == 400
+    assert preflight(origin, headers="X-Custom").status_code == 400
 
-    for origin in [
-        "https://predictive-cooling-optimizer.vercel.app",
-        "http://localhost:5173",
-    ]:
-        headers = {
-            "Origin": origin,
-            "Access-Control-Request-Method": "GET",
-        }
-        response = client.options("/api/health", headers=headers)
-        assert response.status_code == 200, f"Failed for origin {origin}"
-        assert response.headers.get("access-control-allow-origin") == origin
+
+@pytest.mark.parametrize("origin", [
+    "*", "http://example.com", "https://*.example.com", "https://example.com/path",
+])
+def test_reject_invalid_production_configuration(monkeypatch, origin):
+    monkeypatch.delenv("ENVIRONMENT", raising=False)
+    monkeypatch.setenv("CORS_ORIGINS", origin)
+    with pytest.raises(ValueError, match="CORS_ORIGINS"):
+        create_app()
+
+
+def test_development_defaults(monkeypatch):
+    monkeypatch.setenv("ENVIRONMENT", "development")
+    monkeypatch.delenv("CORS_ORIGINS", raising=False)
+    for origin in ("http://localhost:5173", "http://127.0.0.1:3000"):
+        assert preflight(origin).status_code == 200
+    assert preflight("https://example.com").status_code == 400

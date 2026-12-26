@@ -6,12 +6,12 @@ WORKDIR /app
 
 # Install system utilities if needed
 RUN apt-get update && apt-get install -y --no-install-recommends \
-    curl \
+    curl libgomp1 \
     && rm -rf /var/lib/apt/lists/*
 
 # Install Python dependencies
 COPY requirements.txt .
-RUN pip install --no-cache-dir -r requirements.txt
+RUN pip install --no-cache-dir --require-hashes --only-binary=:all: -r requirements.txt
 
 # Copy backend, core, data, and models
 COPY backend/ ./backend/
@@ -22,7 +22,10 @@ COPY models/ ./models/
 # Default environment configuration
 ENV PYTHONUNBUFFERED=1 \
     PORT=8000 \
-    CORS_ORIGINS="http://localhost:5173"
+    ENVIRONMENT=production
+
+# Application and model files remain owned by root.
+USER 10001:10001
 
 EXPOSE 8000
 

@@ -41,6 +41,37 @@ A comprehensive suite of 11 validation tests across five core categories was exe
 | | **Failed Tests** | **0/11** |
 | | **Pass Rate** | **100.0%** |
 
+## Deployment and verification
+
+Use Python 3.11 or newer. The Docker image runs as UID/GID 10001 and needs
+read access to the model and data directories. Production is the default.
+Set `CORS_ORIGINS` to the comma-separated HTTPS origins of your frontend
+(e.g. `https://predictive-cooling-optimizer.vercel.app`). Without it, only
+same-origin browser access is enabled. For local PowerShell development,
+run `$env:ENVIRONMENT = "development"` before launching uvicorn.
+
+The loader checks all three required pickle files against SHA-256 values
+in `core/model_loader.py` before deserialization. These pins identify the
+files in upstream commit `8df4b44`. They cannot authenticate the original
+trainer. For updates, verify the source and release independently, review
+the model and digest changes together, then run the regression tests.
+Never generate trusted hashes from a deployment's model directory.
+
+Install the development lock in a clean environment to run tests:
+
+```bash
+python -m pip install --require-hashes -r requirements-dev.txt
+python -m pytest core/tests backend/tests
+```
+
+Edit the .in files to change dependencies. Regenerate both locks with uv
+from the repository root and review changes before deployment:
+
+```bash
+uv pip compile --python-version 3.11 --universal --generate-hashes requirements.in -o requirements.txt
+uv pip compile --python-version 3.11 --universal --generate-hashes requirements-dev.in -c requirements.txt -o requirements-dev.txt
+```
+
 ## Execution Steps
 
 Getting started is simple. Follow the steps below to run the application locally:
@@ -48,13 +79,13 @@ Getting started is simple. Follow the steps below to run the application locally
 1. Install Python dependencies:
 
 ```bash
-pip install -r requirements.txt
+pip install --require-hashes -r requirements.txt
 ```
 
 2. Start the FastAPI backend service (port 8000):
 
 ```bash
-uvicorn backend.main:app --host 127.0.0.1 --port 8000
+ENVIRONMENT=development uvicorn backend.main:app --host 127.0.0.1 --port 8000
 ```
 
 3. Launch the React frontend application (port 5173):

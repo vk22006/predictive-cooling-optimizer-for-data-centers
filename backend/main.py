@@ -4,6 +4,7 @@
 import os
 from contextlib import asynccontextmanager
 from typing import AsyncGenerator
+from urllib.parse import urlsplit
 
 from fastapi import FastAPI, HTTPException, Request, status
 from fastapi.exceptions import RequestValidationError
@@ -51,30 +52,36 @@ def create_app() -> FastAPI:
     # -----------------------------------------------------------------------
     # CORS Configuration
     # -----------------------------------------------------------------------
-    # Configurable through environment variable; defaults to common local frontend ports
-    raw_origins = os.getenv(
-        "CORS_ORIGINS",
-        "http://localhost:3000,http://localhost:5173,http://127.0.0.1:3000,http://127.0.0.1:5173,https://predictive-cooling-optimizer.vercel.app",
+    development = os.getenv("ENVIRONMENT", "production").strip().lower() == "development"
+    defaults = (
+        "http://localhost:3000,http://localhost:5173,"
+        "http://127.0.0.1:3000,http://127.0.0.1:5173"
+        if development else ""
     )
-    allowed_origins: list[str] = []
-    for o in raw_origins.split(","):
-        cleaned = o.strip().strip("'\"")
-        if not cleaned:
+    schemes = {'http', 'https'} if development else {'https'}
+    allowed_origins = []
+    for value in os.getenv("CORS_ORIGINS", defaults).split(","):
+        origin = value.strip().strip("'\"").rstrip("/")
+        if not origin:
             continue
-        if cleaned not in allowed_origins:
-            allowed_origins.append(cleaned)
-        # RFC 6454 dictates browser Origin headers never include a trailing slash.
-        # Normalize origins with trailing slashes so both forms are safely recognized.
-        without_slash = cleaned.rstrip("/")
-        if without_slash and without_slash not in allowed_origins:
-            allowed_origins.append(without_slash)
+        parsed = urlsplit(origin)
+        if (
+            parsed.scheme not in schemes
+            or not parsed.hostname
+            or parsed.username is not None
+            or parsed.path or parsed.query or parsed.fragment
+            or "*" in origin
+        ):
+            raise ValueError("CORS_ORIGINS requires explicit origins and HTTPS in production")
+        if origin not in allowed_origins:
+            allowed_origins.append(origin)
 
     app.add_middleware(
         CORSMiddleware,
         allow_origins=allowed_origins,
-        allow_credentials=True,
-        allow_methods=["*"],
-        allow_headers=["*"],
+        allow_credentials=False,
+        allow_methods=["GET", "POST"],
+        allow_headers=["Accept", "Content-Type"],
     )
 
     # -----------------------------------------------------------------------
