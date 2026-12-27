@@ -7,6 +7,21 @@ from fastapi.testclient import TestClient
 from core import model_loader
 
 
+def test_preload_failure_logged_once(monkeypatch, caplog, tmp_path):
+    from backend.main import create_app
+
+    monkeypatch.setattr(model_loader.ModelStore, "_instance", None)
+    monkeypatch.setattr(model_loader, "FEATURE_LIST_PKL", tmp_path / "missing.pkl")
+
+    with TestClient(create_app()) as client:
+        for _ in range(2):
+            assert client.get("/api/health").status_code == 503
+
+    errors = [r for r in caplog.records if r.getMessage() == "Model preload failed during startup"]
+    assert len(errors) == 1
+    assert errors[0].exc_info[0] is model_loader.ModelLoadError
+
+
 def test_health_success(client: TestClient):
     response = client.get("/api/health")
     assert response.status_code == 200

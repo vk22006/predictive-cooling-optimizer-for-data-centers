@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: MIT
 """FastAPI application entrypoint for Predictive Cooling Optimizer backend."""
 
+import logging
 import os
 from contextlib import asynccontextmanager
 from typing import AsyncGenerator
@@ -31,9 +32,8 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     try:
         # Eagerly initialize and validate models into memory
         ModelStore.get()
-    except Exception as exc:
-        # Log or note error, health check will report degraded status
-        pass
+    except Exception:
+        logging.getLogger(__name__).exception("Model preload failed during startup")
     yield
 
 
