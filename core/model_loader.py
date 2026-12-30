@@ -14,6 +14,7 @@ Usage::
 
 from __future__ import annotations
 
+import hashlib
 import pickle
 import threading
 import warnings
@@ -32,6 +33,25 @@ from core.config import (
 
 class ModelLoadError(Exception):
     """Raised when a required model artefact cannot be loaded or validated."""
+
+
+# Trust anchor: model files from vk22006/predictive-cooling-optimizer-for-data-centers
+# revision 8df4b44460327298cfa2e702b97cd094b11d7b3d. Review replacements separately.
+_MODEL_SHA256 = {
+    "Energy model": "6b1b2e2091f876610c215682264102c22898071b3bc286b5e532de9f9c76895b",
+    "Temperature model": "1d23e9a8e5d1fb5b26b308cffdc0457dc10027c19f36caf0c0476e99d4e20485",
+    "Feature list": "3f30c52a5846504590b0ff58b9c397aedffb7d3a4cfc8541c1c5bbcafe3f0dd5",
+}
+
+
+def _verified_bytes(path: Path, role: str) -> bytes:
+    try:
+        data = path.read_bytes()
+    except FileNotFoundError as exc:
+        raise ModelLoadError(f"{role} not found: {path}") from exc
+    if hashlib.sha256(data).hexdigest() != _MODEL_SHA256[role]:
+        raise ModelLoadError(f"{role} failed integrity verification")
+    return data
 
 
 @dataclass
@@ -105,27 +125,15 @@ class ModelStore:
         temp_path: Path,
         feature_list_path: Path,
     ) -> "ModelStore":
-        # --- Load energy model ---
-        if not energy_path.exists():
-            raise ModelLoadError(f"Energy model not found: {energy_path}")
+        # Check the entire bundle before unpickling the exact bytes we verified.
+        energy = _verified_bytes(energy_path, "Energy model")
+        temp = _verified_bytes(temp_path, "Temperature model")
+        features = _verified_bytes(feature_list_path, "Feature list")
         with warnings.catch_warnings():
             warnings.simplefilter("ignore", UserWarning)
-            with open(energy_path, "rb") as f:
-                energy_model = pickle.load(f)
-
-        # --- Load temp model ---
-        if not temp_path.exists():
-            raise ModelLoadError(f"Temperature model not found: {temp_path}")
-        with warnings.catch_warnings():
-            warnings.simplefilter("ignore", UserWarning)
-            with open(temp_path, "rb") as f:
-                temp_model = pickle.load(f)
-
-        # --- Load feature list pkl (informational) ---
-        fl: List[str] = []
-        if feature_list_path.exists():
-            with open(feature_list_path, "rb") as f:
-                fl = pickle.load(f)
+            energy_model = pickle.loads(energy)
+            temp_model = pickle.loads(temp)
+        fl: List[str] = pickle.loads(features)
 
         # --- Extract per-model feature orderings ---
         e_feats_raw = getattr(energy_model, "feature_names_in_", None)

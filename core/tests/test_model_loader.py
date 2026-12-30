@@ -78,3 +78,23 @@ class TestModelLoading:
                 Path("nonexistent.pkl"),
                 Path("nonexistent.pkl"),
             )
+
+
+@pytest.mark.parametrize("index", [0, 1, 2])
+def test_verify_entire_bundle_before_deserialization(index, tmp_path, monkeypatch):
+    from core.config import ENERGY_MODEL_PKL, TEMP_MODEL_PKL, FEATURE_LIST_PKL
+
+    paths = [ENERGY_MODEL_PKL, TEMP_MODEL_PKL, FEATURE_LIST_PKL]
+    changed = tmp_path / paths[index].name
+    changed.write_bytes(paths[index].read_bytes() + b"changed")
+    paths[index] = changed
+    monkeypatch.setattr("core.model_loader.pickle.loads", lambda _: pytest.fail("unverified bundle"))
+    with pytest.raises(ModelLoadError, match="integrity verification"):
+        ModelStore._load(*paths)
+
+
+def test_missing_feature_list_rejected(tmp_path):
+    from core.config import ENERGY_MODEL_PKL, TEMP_MODEL_PKL
+
+    with pytest.raises(ModelLoadError, match="Feature list not found"):
+        ModelStore._load(ENERGY_MODEL_PKL, TEMP_MODEL_PKL, tmp_path / "missing.pkl")

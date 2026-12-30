@@ -1,0 +1,65 @@
+name: Docker image
+
+on:
+  pull_request:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  docker:
+    name: Build and smoke-test backend
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+
+      - name: Build production image
+        run: docker build --tag cooling-backend:ci .
+
+      - name: Start backend and wait for Docker health check
+        id: start
+        run: |
+          docker run --detach --name cooling --publish 127.0.0.1:8000:8000 \
+            --health-interval 3s --health-retries 20 cooling-backend:ci
+          timeout 120s bash -ec '
+            until [ "$(docker inspect --format "{{.State.Health.Status}}" cooling)" = healthy ]; do
+              test "$(docker inspect --format "{{.State.Running}}" cooling)" = true
+              sleep 2
+            done
+          '
+
+      - name: Check runtime identity and model predictions
+        run: |
+          test "$(docker exec cooling id -u)" = 10001
+          test "$(docker exec cooling id -g)" = 10001
+          python3 .github/docker_smoke.py
+
+      - name: Verify missing feature list makes Docker report unhealthy
+        run: |
+          mkdir "$RUNNER_TEMP/incomplete-models"
+          cp models/energy_model.pkl models/temp_model.pkl "$RUNNER_TEMP/incomplete-models/"
+          docker run --detach --name incomplete \
+            --env PORT=8001 --volume "$RUNNER_TEMP/incomplete-models:/app/models:ro" \
+            --health-interval 2s --health-retries 2 cooling-backend:ci
+          trap 'docker rm --force incomplete' EXIT
+          timeout 60s bash -ec '
+            until [ "$(docker inspect --format "{{.State.Health.Status}}" incomplete)" = unhealthy ]; do
+              test "$(docker inspect --format "{{.State.Running}}" incomplete)" = true
+              sleep 2
+            done
+          '
+          # Require the probe itself to see HTTP 503, not a connection failure.
+          docker inspect --format '{{range .State.Health.Log}}{{println .Output}}{{end}}' incomplete | grep -F '503'
+
+      - name: Show backend logs on failure
+        if: failure() && steps.start.outcome != 'skipped'
+        run: docker logs cooling
+
+      - name: Remove test container
+        if: always() && steps.start.outcome != 'skipped'
+        run: docker rm --force cooling

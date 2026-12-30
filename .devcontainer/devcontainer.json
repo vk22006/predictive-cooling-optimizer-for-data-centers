@@ -17,7 +17,7 @@
       ]
     }
   },
-  "updateContentCommand": "pip3 install --user -r requirements.txt; if command -v node > /dev/null; then cd frontend && npm install; fi; echo 'Dependencies installed'",
+  "updateContentCommand": "pip3 install --user --require-hashes -r requirements-dev.txt; if command -v node > /dev/null; then cd frontend && npm install; fi; echo 'Dependencies installed'",
   "portsAttributes": {
     "8000": {
       "label": "FastAPI Backend",
